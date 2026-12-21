@@ -1,6 +1,6 @@
 # Transaction labeling
 
-Setup Docker : Jupyter Notebook avec pandas, scikit-learn, matplotlib et FastAPI.
+Analyse exploratoire d'un dataset de transactions bancaires étiquetées par catégorie.
 
 ## Lancer
 
