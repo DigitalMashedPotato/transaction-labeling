@@ -6,3 +6,11 @@ services:
       - "127.0.0.1:8888:8888"
     volumes:
       - .:/app
+
+  api:
+    image: transaction-labeling
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - .:/app
+    command: uvicorn src.api:app --host 0.0.0.0 --port 8000
