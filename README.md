@@ -1,6 +1,13 @@
 # Transaction labeling
 
-Classification de transactions bancaires par catégorie.
+Classification de transactions bancaires par catégorie, exposée via une API.
+
+## Approche
+
+- **EDA** : comprendre le dataset et ses défauts (doublons, valeurs manquantes, outliers, variantes de noms, labels bruités).
+- **Preprocessing** : ne garder que les variables justifiées par l'EDA, et les transformer pour qu'elles résistent à ces défauts.
+- **Modèle** : une baseline TF-IDF + régression logistique, comparée à XGBoost en validation croisée.
+- **API** : un endpoint qui reçoit une transaction et renvoie sa `minor_category` et sa `major_category`.
 
 ## Lancer
 
@@ -8,9 +15,7 @@ Classification de transactions bancaires par catégorie.
 docker compose up --build
 ```
 
-Ouvrir http://localhost:8888, aller dans `notebooks/`, créer un notebook.
-
-Dans le notebook, le CSV se charge avec le chemin `../data/transaction-dataset.csv`.
+Ouvrir http://localhost:8888 : `notebooks/eda.ipynb` pour l'exploration, `notebooks/preprocessing.ipynb` pour la justification du preprocessing.
 
 ## Arrêter
 
@@ -36,9 +41,17 @@ docker compose down
 - `refund` : reconnu par une règle (montant positif), puis retiré de l'entraînement. Le modèle traite les 11 autres classes.
 - `major_category` : déduite de la `minor_category` prédite, par une table de correspondance.
 - Variables :
-  - `title`, en minuscules, sans ponctuation ni espaces, puis découpé en morceaux de 2 et 3 caractères par un TF-IDF ;
+  - `title`, en minuscules, sans ponctuation ni espaces, puis découpé en morceaux de 2 et 3 caractères par un TF-IDF. Les morceaux de caractères rapprochent les variantes d'un même marchand (`mcdonalds`, `macdonalds`) et reconnaissent un mot porteur de sens dans un titre inconnu (`pharmacie`) ;
   - `merchant_pan_entry_method`, en one-hot ;
-  - `amount_value`, en log de la valeur absolue, puis mis à l'échelle.
+  - `amount_value`, en log de la valeur absolue, puis mis à l'échelle. Les outliers sont gardés mais compressés.
+- Colonnes écartées : les identifiants (`transaction_id`, `ref_id`, `member_id`, `merchant_id`), les données personnelles (`member_name`, `card_name`) et les colonnes à valeur unique (`amount_currency`, `card_type`).
+
+## Hypothèses
+
+- Le montant est connu dès l'arrivée de la transaction, ce qui n'est pas garanti pour le statut. La règle des refunds utilise donc le signe du montant plutôt que le statut `refunded`, qui donne pourtant le même résultat sur le dataset.
+- Chaque `minor_category` appartient à une seule `major_category`. C'est vrai sur ce dataset. Si ça changeait, il faudrait prédire les deux niveaux séparément.
+- Les montants aberrants sont des erreurs de montant, pas de catégorie. Les lignes sont gardées.
+- Les labels bruités ne sont pas corrigés, faute de pouvoir savoir lequel est le bon. Ils limitent le score maximal atteignable.
 
 ## Entraînement
 
@@ -102,9 +115,18 @@ docker compose run --rm notebook python -m pytest
 - **e2e** : entraîne un modèle, démarre l'API et vérifie que `/health` renvoie ce modèle.
 - **Non-régression** : une transaction évidente par classe doit garder sa catégorie.
 
+Lint et formatage :
+
+```
+docker compose run --rm notebook ruff check .
+docker compose run --rm notebook ruff format --check .
+```
+
 Ces vérifications tournent aussi à chaque pull request, avec GitHub Actions.
 
 ## Avec plus de temps
+
+Ce projet est volontairement simple pour tenir dans une demi-journée. Voici ce qui changerait pour une mise en production.
 
 ### Données
 
@@ -125,13 +147,15 @@ Le pipeline (ingestion, validation, entraînement, évaluation, enregistrement d
 
 L'API serait déployée sur Cloud Run, privée (`--no-allow-unauthenticated`), avec l'image dans Artifact Registry et le modèle dans Cloud Storage, pour pouvoir le changer sans reconstruire l'image.
 
-### Modèle
+### Améliorations du modèle
 
 - **Score de confiance** : renvoyer la probabilité de la classe prédite. En dessous d'un seuil, la transaction serait marquée "à vérifier".
-- **Regroupement des marchands** : intégrer un regroupement des titres proches (TF-IDF) au pipeline, pour réunir `mcdonalds` et `macdonalds`.
+- **Regroupement des marchands** : intégrer un regroupement des titres proches au pipeline, pour réunir `mcdonalds` et `macdonalds`.
 - **Labels bruités** : faire relire les marchands qui ont plusieurs catégories, puis réentraîner sur les labels corrigés.
 - **Variables non utilisées** : tester `created_at`, `digitalization_type` et `pfm_recurring_frequency`.
 
 ### Code
 
-Le code est écrit en fonctions pour rester court. Dans un projet qui grandit, chaque étape (preprocessing, modèle, prédiction) aurait une classe abstraite comme contrat, avec des implémentations interchangeables.
+- **Classes abstraites** : le code est écrit en fonctions pour rester court. Dans un projet qui grandit, chaque étape (preprocessing, modèle, prédiction) aurait une classe abstraite comme contrat, avec des implémentations interchangeables.
+- **Revue de code** : chaque pull request serait relue et approuvée par un autre développeur avant le merge. Ici, les pull requests ont été fusionnées sans relecture.
+- **CI/CD** : la CI (ruff et tests) tourne déjà à chaque pull request. En production, `main` serait protégée (merge seulement si la CI passe et que la revue est approuvée), et un merge sur `main` déclencherait le déploiement sur Cloud Run.
