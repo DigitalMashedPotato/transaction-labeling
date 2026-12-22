@@ -1,7 +1,8 @@
 import numpy as np
 import pandas as pd
+import os
 
-DATA_PATH = "data/transaction-dataset.csv"
+DATA_PATH = os.getenv("DATA_PATH", "data/transaction-dataset.csv")
 FEATURES = ["title_key", "merchant_pan_entry_method", "amount_log"]
 TARGET = "minor_category"
 MINOR_TO_MAJOR = {
