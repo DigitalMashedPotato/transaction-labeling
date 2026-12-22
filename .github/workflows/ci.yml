@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker compose build
+      - name: Lint
+        run: docker compose run --rm notebook ruff check .
+      - name: Format
+        run: docker compose run --rm notebook ruff format --check .
+      - name: Tests
+        run: docker compose run --rm notebook python -m pytest

@@ -102,6 +102,8 @@ docker compose run --rm notebook python -m pytest
 - **e2e** : entraîne un modèle, démarre l'API et vérifie que `/health` renvoie ce modèle.
 - **Non-régression** : une transaction évidente par classe doit garder sa catégorie.
 
+Ces vérifications tournent aussi à chaque pull request, avec GitHub Actions.
+
 ## Avec plus de temps
 
 ### Données
