@@ -8,8 +8,9 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from xgboost import XGBClassifier
+import os
 
-MODEL_PATH = Path("models/model.joblib")
+MODEL_PATH = Path(os.getenv("MODEL_PATH", "models/model.joblib"))
 MODELS = {
     "logistic_regression": LogisticRegression(max_iter=1000),
     "xgboost": XGBClassifier(random_state=42),
