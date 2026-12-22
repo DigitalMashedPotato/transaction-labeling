@@ -72,9 +72,64 @@ Macro-F1 :
   - des labels bruités (McDonald's en `transport_means`) ;
   - des variantes de titres comme `mcdonalds` et `macdonalds`, qui restent dans des folds différents et rendent le score grouped légèrement optimiste.
 
+## API
+
+```
+docker compose run --rm notebook python -m src.train logistic_regression
+docker compose up api
+```
+
+L'API tourne sur http://localhost:8000. La documentation interactive est sur http://localhost:8000/docs.
+
+```
+curl -X POST http://localhost:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{"title": "MC DONALD S", "amount_value": -9.5, "merchant_pan_entry_method": "CHIP_CONTACTLESS"}'
+```
+
+```json
+{ "minor_category": "restaurants", "major_category": "restaurants_bars_cafes" }
+```
+
+`GET /health` renvoie le modèle chargé et sa date d'entraînement.
+
+## Tests
+
+```
+docker compose run --rm notebook python -m pytest
+```
+
+- **e2e** : entraîne un modèle, démarre l'API et vérifie que `/health` renvoie ce modèle.
+- **Non-régression** : une transaction évidente par classe doit garder sa catégorie.
+
 ## Avec plus de temps
 
-- **Données en SQL** : le CSV crée des copies éparpillées. Les transactions seraient dans une base SQL alimentée par un pipeline ETL, qui servirait de source unique.
-- **Pseudonymisation** : `member_name` et `card_name` sont des données personnelles, inutiles à l'analyse. Elles seraient pseudonymisées ou retirées dès l'ingestion.
-- **Validation à l'ingestion** : vérifier automatiquement le schéma, les doublons et les valeurs manquantes à chaque nouvel import.
-- **Colonnes non étudiées** : `created_at` (heure, jour), `digitalization_type` et `pfm_recurring_frequency`.
+### Données
+
+- **SQL plutôt que CSV** : le CSV crée des copies éparpillées. Les transactions seraient dans une base SQL (BigQuery sur GCP), alimentée par un pipeline ETL, comme source unique pour l'analyse et l'entraînement.
+- **Pseudonymisation** : `member_name` et `card_name` sont des données personnelles, inutiles au modèle. Elles seraient pseudonymisées ou retirées dès l'ingestion.
+- **Validation à l'ingestion** : schéma, doublons et valeurs manquantes vérifiés automatiquement à chaque import.
+
+### Orchestration
+
+Le pipeline (ingestion, validation, entraînement, évaluation, enregistrement du modèle) serait orchestré par Airflow, avec un réentraînement planifié et des alertes en cas d'échec d'une étape.
+
+### Modèles
+
+- **MLflow** : chaque entraînement serait tracé (paramètres, métriques, rapports), et les modèles versionnés dans un registre. L'API chargerait une version précise, et un retour arrière se ferait en changeant de version. Sur GCP, Vertex AI Model Registry joue le même rôle.
+- **Suivi en production** : surveiller la répartition des catégories prédites et la part de titres jamais vus, pour détecter une dérive et déclencher un réentraînement.
+
+### Déploiement
+
+L'API serait déployée sur Cloud Run, privée (`--no-allow-unauthenticated`), avec l'image dans Artifact Registry et le modèle dans Cloud Storage, pour pouvoir le changer sans reconstruire l'image.
+
+### Modèle
+
+- **Score de confiance** : renvoyer la probabilité de la classe prédite. En dessous d'un seuil, la transaction serait marquée "à vérifier".
+- **Regroupement des marchands** : intégrer un regroupement des titres proches (TF-IDF) au pipeline, pour réunir `mcdonalds` et `macdonalds`.
+- **Labels bruités** : faire relire les marchands qui ont plusieurs catégories, puis réentraîner sur les labels corrigés.
+- **Variables non utilisées** : tester `created_at`, `digitalization_type` et `pfm_recurring_frequency`.
+
+### Code
+
+Le code est écrit en fonctions pour rester court. Dans un projet qui grandit, chaque étape (preprocessing, modèle, prédiction) aurait une classe abstraite comme contrat, avec des implémentations interchangeables.
